@@ -2,3 +2,4 @@ node_modules/
 *.log
 .nothing/
 eval/dd-report/runs/*/work/
+dist/

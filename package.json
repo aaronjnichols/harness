@@ -3,14 +3,25 @@
   "version": "0.1.0",
   "description": "nothing: a bitter-lesson coding agent CLI (Freehand harness: one bash tool, an editable transcript, a meter)",
   "type": "module",
-  "bin": { "nothing": "bin/nothing.js" },
-  "engines": { "node": ">=22.18" },
-  "files": ["bin", "src", "README.md", "LICENSE"],
+  "bin": {
+    "nothing": "bin/nothing.js"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "start": "node bin/nothing.js",
     "test": "node --no-warnings --test --test-timeout=30000 'test/**/*.test.ts'",
     "typecheck": "tsc -p .",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
