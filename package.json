@@ -1,0 +1,20 @@
+{
+  "name": "nothing-agent",
+  "version": "0.1.0",
+  "description": "nothing: a bitter-lesson coding agent CLI (Freehand harness: one bash tool, an editable transcript, a meter)",
+  "type": "module",
+  "bin": { "nothing": "bin/nothing.js" },
+  "engines": { "node": ">=22.18" },
+  "files": ["bin", "src", "README.md", "LICENSE"],
+  "scripts": {
+    "start": "node bin/nothing.js",
+    "test": "node --no-warnings --test 'test/**/*.test.ts'",
+    "typecheck": "tsc -p .",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  },
+  "license": "MIT"
+}
