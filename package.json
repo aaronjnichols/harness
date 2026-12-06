@@ -8,7 +8,7 @@
   "files": ["bin", "src", "README.md", "LICENSE"],
   "scripts": {
     "start": "node bin/nothing.js",
-    "test": "node --no-warnings --test 'test/**/*.test.ts'",
+    "test": "node --no-warnings --test --test-timeout=30000 'test/**/*.test.ts'",
     "typecheck": "tsc -p .",
     "check": "npm run typecheck && npm test"
   },

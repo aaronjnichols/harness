@@ -8,8 +8,6 @@ import { APIError, type Adapter, type SendOptions, type ToolCall, type TurnResul
 export interface ResponsesConfig {
   baseUrl: string;
   headers: () => Promise<Record<string, string>>;
-  /** ChatGPT plan sign-in: streaming is required and output limits are not accepted. */
-  plan?: boolean;
   onAuthError?: () => Promise<boolean>;
   extraHeaders?: (sessionId: string) => Record<string, string>;
 }
@@ -45,12 +43,12 @@ export class ResponsesAdapter implements Adapter {
           case "response.reasoning_summary_text.delta": o.sink?.reasoning?.(d.delta); break;
           case "response.reasoning_summary_part.done": o.sink?.reasoning?.("\n"); break;
           case "response.completed": case "response.incomplete": final = d.response; break;
-          case "response.failed": throw new APIError(400, JSON.stringify(d.response?.error ?? d), `response failed: ${d.response?.error?.message ?? "unknown error"}`);
+          case "response.failed": throw new APIError(0, JSON.stringify(d.response?.error ?? d), `response failed: ${d.response?.error?.message ?? "unknown error"}`);
           case "error": {
             const code = d.code ?? d.error?.code ?? "";
             const msg = d.message ?? d.error?.message ?? ev.data;
             if (/server_error|overloaded|rate_limit/.test(code)) throw new Error(msg);  // retried
-            throw new APIError(400, ev.data, `stream error: ${msg}`);
+            throw new APIError(0, ev.data, `stream error: ${msg}`);
           }
         }
       }

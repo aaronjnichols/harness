@@ -33,7 +33,7 @@ export class ChatAdapter implements Adapter {
       for await (const ev of parseSSE(res.body!)) {
         if (!ev.data || ev.data === "[DONE]") continue;
         const d = JSON.parse(ev.data);
-        if (d.error) throw new APIError(400, ev.data, `stream error: ${d.error.message ?? ev.data}`);
+        if (d.error) throw new APIError(0, ev.data, `stream error: ${d.error.message ?? ev.data}`);
         sawChunk = true;
         if (d.usage) {
           usage.input = d.usage.prompt_tokens ?? 0;

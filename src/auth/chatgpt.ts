@@ -47,10 +47,11 @@ async function postForm(url: string, fields: Record<string, string>): Promise<an
   return data;
 }
 
-function applyToken(acct: ChatGPTAccount, tok: any): void {
-  for (const f of ["access_token", "refresh_token", "expires_in"]) if (!tok[f]) throw new Error(`token response is missing ${f}`);
+function applyToken(acct: ChatGPTAccount, tok: any, refresh = false): void {
+  // A refresh response may leave out refresh_token (no rotation): keep the one we have.
+  for (const f of refresh ? ["access_token", "expires_in"] : ["access_token", "refresh_token", "expires_in"]) if (!tok[f]) throw new Error(`token response is missing ${f}`);
   acct.access_token = tok.access_token;
-  acct.refresh_token = tok.refresh_token;
+  acct.refresh_token = tok.refresh_token || acct.refresh_token;
   acct.expires_at = Date.now() / 1000 + Number(tok.expires_in);
   acct.scopes = String(tok.scope ?? "").split(/\s+/).filter(Boolean).length ? String(tok.scope).split(/\s+/) : acct.scopes;
   if (tok.id_token) acct.id_token = tok.id_token;
@@ -71,7 +72,7 @@ export async function accessToken(force = false): Promise<string> {
       const tok = await postForm(`${authBase()}/api/accounts/oauth/token`, {
         grant_type: "refresh_token", client_id: cur.client_id, refresh_token: cur.refresh_token!, resource: RESOURCE,
       });
-      applyToken(cur, tok);
+      applyToken(cur, tok, true);
       saveAuth(fresh);
       return cur.access_token!;
     } catch (e: any) {

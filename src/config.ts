@@ -76,7 +76,7 @@ export interface Session { id: string; dir: string; transcriptPath: string }
 
 export function newSession(dir?: string): Session {
   const id = `${new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "")}-${crypto.randomBytes(3).toString("hex")}`;
-  const d = path.resolve(dir ?? process.env.NOTHING_SESSION ?? path.join(home(), "sessions", id));
+  const d = path.resolve(dir ?? path.join(home(), "sessions", id));   // never $NOTHING_SESSION: a nested run gets its own
   fs.mkdirSync(d, { recursive: true });
   return { id: crypto.randomUUID(), dir: d, transcriptPath: path.join(d, "transcript.json") };
 }

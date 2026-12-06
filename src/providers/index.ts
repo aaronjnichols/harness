@@ -35,7 +35,7 @@ export function makeAdapter(provider: ProviderId, model: string, settings: Setti
       return new ResponsesAdapter({ baseUrl: base, headers: async () => ({ authorization: `Bearer ${key("openai")}` }) });
     case "chatgpt":
       return new ResponsesAdapter({
-        baseUrl: base, plan: true,
+        baseUrl: base,   // a plan sign-in needs stream:true and no max_output_tokens, which every request already meets
         headers: async () => ({ authorization: `Bearer ${await accessToken()}` }),
         onAuthError: async () => { await accessToken(true); return true; },
       });

@@ -38,4 +38,7 @@ export class APIError extends Error {
   }
 }
 
+/** HTTP statuses with which an API refuses the request body itself (as an edited transcript can make it). */
+export const isInputRejection = (e: unknown) => e instanceof APIError && [400, 413, 422].includes(e.status);
+
 export class Interrupted extends Error { constructor() { super("interrupted"); } }

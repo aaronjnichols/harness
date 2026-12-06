@@ -26,6 +26,9 @@ export const PRICES: Record<string, Price> = {
   "claude-haiku-5-5": { input: 0.1, cached: 0.01, output: 0.5, cacheWrite: 0.125 },
 };
 
+/** Add prices at run time (e.g. from a provider's model list). */
+export function registerPrice(model: string, p: Price): void { PRICES[model] ??= p; }
+
 export function priceFor(model: string): Price | undefined {
   return PRICES[model] ?? PRICES[model.replace(/^[^/]+\//, "")];
 }
@@ -34,8 +37,7 @@ export function priceFor(model: string): Price | undefined {
 export function callCost(model: string, u: Usage): number | undefined {
   const p = priceFor(model);
   if (!p) return undefined;
-  const ctx = u.input + u.output;
-  const r = p.long && ctx > p.long.above ? { ...p, ...p.long } : p;
+  const r = p.long && u.input > p.long.above ? { ...p, ...p.long } : p;
   const uncached = Math.max(0, u.input - u.cached - u.cacheWrite);
   return (uncached * r.input + u.cached * r.cached + u.cacheWrite * (p.cacheWrite ?? r.input) + u.output * r.output) / 1e6;
 }
@@ -47,6 +49,7 @@ export class Meter {
   cost = 0;
   costKnown = true;
   readonly started = Date.now();
+  startedOffset = 0;        // minutes already spent in a resumed session, in ms
 
   add(model: string, u: Usage): void {
     this.turn += 1;
@@ -57,11 +60,11 @@ export class Meter {
     if (c === undefined) this.costKnown = false; else this.cost += c;
   }
 
-  minutes(now = Date.now()): number { return (now - this.started) / 60_000; }
+  minutes(now = Date.now()): number { return (now - this.started + this.startedOffset) / 60_000; }
 
   footer(now = Date.now()): string {
     const t = this.total;
-    const cost = this.costKnown ? `$${this.cost.toFixed(2)}` : `$${this.cost.toFixed(2)}+ (unpriced model)`;
+    const cost = this.costKnown ? `$${this.cost.toFixed(2)}` : "$?";
     return `[harness] turn ${this.turn} | context ${this.context} tokens | total in ${t.input} (cached ${t.cached}) out ${t.output} | ${cost} | ${this.minutes(now).toFixed(1)} min elapsed`;
   }
 }

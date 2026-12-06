@@ -42,8 +42,9 @@ export function runBash(command: string, opts: { cwd: string; timeoutS?: number;
     });
     let out = "";
     let seen = 0;
-    const take = (b: Buffer) => {
-      const s = b.toString("utf8");
+    child.stdout.setEncoding("utf8");   // decode per stream so a character split across chunks survives
+    child.stderr.setEncoding("utf8");
+    const take = (s: string) => {
       seen += s.length;
       if (out.length < MAX_OUTPUT_CHARS) out += s.slice(0, MAX_OUTPUT_CHARS - out.length);
     };

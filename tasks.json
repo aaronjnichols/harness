@@ -322,6 +322,22 @@
       "commit": null,
       "review": null,
       "notes": ""
+    },
+    {
+      "id": "task-020",
+      "title": "Fix critic review findings on the core harness",
+      "description": "Fix: revertTo for between-run edits; nested `nothing` reusing NOTHING_SESSION; ChatGPT refresh without a rotated refresh_token; /model and /effort resetting the meter; UTF-8 split across pipe chunks; dangling /login paste prompt; revert on 413/422 and not on stream failures; --resume restoring meter and refusing invalid transcripts; interrupt notice order; unpriced-model footer and long-context tier by input; --max-turns/--api validation; unused plan flag; document that bash sees credentials. Verify: new regression tests pass with the full suite.",
+      "status": "in-progress",
+      "priority": "high",
+      "depends_on": [
+        "task-006"
+      ],
+      "source": "review",
+      "created_session": "2026-12-06",
+      "branch": null,
+      "commit": null,
+      "review": null,
+      "notes": "From /review of 756004e."
     }
   ]
 }

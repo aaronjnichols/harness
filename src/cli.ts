@@ -8,6 +8,7 @@ import { Agent } from "./agent.ts";
 import { Renderer, jsonEvents, readSecret, c } from "./ui.ts";
 import { makeAdapter, NoCredentials } from "./providers/index.ts";
 import { APIError } from "./providers/types.ts";
+import { registerPrice } from "./meter.ts";
 import * as chatgpt from "./auth/chatgpt.ts";
 import {
   VERSION, PROVIDERS, DEFAULT_MODEL, KEY_ENV, apiKey, loadAuth, saveAuth, loadSettings, saveSettings,
@@ -41,6 +42,8 @@ Options
 
 The model gets one tool, bash, and its own context: the conversation is transcript.json in the session
 directory, in the provider's native format, and the model may edit it. Nothing else is decided for it.
+bash runs unsandboxed with your permissions and environment: the model can read whatever you can,
+API keys in the environment and ~/.nothing/auth.json included. Run it where that is acceptable.
 `;
 
 interface Opts {
@@ -53,12 +56,19 @@ function resolveOpts(v: Record<string, any>, settings: Settings): Opts {
   const provider = (v.provider ?? settings.provider ??
     (auth.chatgpt?.refresh_token ? "chatgpt" : apiKey("openai") ? "openai" : apiKey("anthropic") ? "anthropic" : apiKey("opencode-go") ? "opencode-go" : "chatgpt")) as ProviderId;
   if (!PROVIDERS.includes(provider)) die(`unknown provider "${provider}" (choose ${PROVIDERS.join(", ")})`);
+  if (v.api && !["responses", "anthropic", "chat"].includes(v.api)) die("--api must be responses, anthropic or chat");
   const model = v.model ?? (settings.provider === provider ? settings.model : undefined) ?? DEFAULT_MODEL[provider];
   return {
     provider, model, effort: v.effort ?? settings.effort ?? "high", cwd: path.resolve(v.cwd ?? process.cwd()),
-    session: v.session, resume: v.resume, maxTurns: v["max-turns"] ? Number(v["max-turns"]) : undefined,
+    session: v.session, resume: v.resume, maxTurns: positiveInt(v["max-turns"], "--max-turns"),
     json: !!v.json, snapshots: !!v.snapshots, reasoning: !v["no-reasoning"], api: v.api,
   };
+}
+
+function positiveInt(v: string | undefined, flag: string): number | undefined {
+  if (v === undefined) return undefined;
+  if (!/^[1-9]\d*$/.test(v)) die(`${flag} must be a positive integer`);
+  return Number(v);
 }
 
 function die(msg: string, code = 1): never { process.stderr.write(`nothing: ${msg}\n`); process.exit(code); }
@@ -71,6 +81,20 @@ function describeError(e: any): string {
     return `API error ${e.status || ""}: ${String(detail).slice(0, 800)}`;
   }
   return e?.cause?.code ? `${e.message} (${e.cause.code})` : String(e?.message ?? e);
+}
+
+/** OpenCode Go lists its prices publicly; use them for the meter (best effort). */
+async function loadGoPrices(): Promise<void> {
+  try {
+    const res = await fetch("https://opencode.ai/inference/go/v1/models", { signal: AbortSignal.timeout(3000) });
+    const { data } = await res.json() as any;
+    for (const m of data ?? []) {
+      const t = m.cost?.text;
+      if (t?.input?.price != null && t?.output?.price != null) {
+        registerPrice(m.id, { input: t.input.price, cached: t.input.cache?.read ?? t.input.price, output: t.output.price });
+      }
+    }
+  } catch { /* the footer shows $? for unpriced models */ }
 }
 
 function makeAgent(o: Opts, events: any) {
@@ -140,15 +164,15 @@ async function interactive(first: string | undefined, o: Opts): Promise<void> {
 
   const say = (s: string) => process.stdout.write(s + "\n");
   const switchTo = (next: Partial<Opts>) => {
-    const prevApi = agent?.o.adapter.api;
     Object.assign(o, next);
     if (!agent) return;
     try {
       const adapter = makeAdapter(o.provider, o.model, loadSettings(), o.api);
-      if (adapter.api !== prevApi || next.provider) { agent = null; say(c.dim("  new session (the transcript format changes with the provider)", col)); return; }
-      const old: Agent = agent;
-      agent = new Agent({ ...old.o, provider: o.provider, model: o.model, effort: o.effort, adapter });
-      agent.transcript = old.transcript;
+      const a: Agent = agent;
+      if (adapter.api !== a.o.adapter.api || (next.provider && next.provider !== a.o.provider)) {
+        agent = null; say(c.dim("  new session (the transcript format changes with the provider)", col)); return;
+      }
+      a.configure({ model: o.model, effort: o.effort, adapter });
     } catch (e) { agent = null; say(c.red(`✗ ${describeError(e)}`, col)); }
   };
 
@@ -227,16 +251,19 @@ async function interactive(first: string | undefined, o: Opts): Promise<void> {
 // ---- login / logout ------------------------------------------------------------------------------------------- //
 async function login(provider: string, manual: boolean, rl?: readline.Interface): Promise<void> {
   if (provider === "chatgpt") {
+    // The paste prompt races the browser callback; whichever wins, the other is cancelled so no input is swallowed.
+    const pending = new AbortController();
+    let own: readline.Interface | undefined;
     const ask = (q: string) => new Promise<string | null>((res) => {
-      if (rl) { rl.resume(); rl.question(q, (a) => res(a.trim() || null)); }
-      else {
-        const r = readline.createInterface({ input: process.stdin, output: process.stderr });
-        r.question(q, (a) => { r.close(); res(a.trim() || null); });
-      }
+      const r = rl ?? (own = readline.createInterface({ input: process.stdin, output: process.stderr }));
+      r.resume();
+      r.question(q, { signal: pending.signal }, (a) => res(a.trim() || null));
+      pending.signal.addEventListener("abort", () => { process.stderr.write("\n"); res(null); }, { once: true });
     });
-    const email = await chatgpt.login({ notify: (m) => process.stderr.write(m + "\n"), ask: process.stdin.isTTY ? ask : undefined, manual });
+    let email: string | undefined;
+    try { email = await chatgpt.login({ notify: (m) => process.stderr.write(m + "\n"), ask: process.stdin.isTTY ? ask : undefined, manual }); }
+    finally { pending.abort(); own?.close(); }
     process.stderr.write(`Signed in with ChatGPT${email ? ` as ${email}` : ""}. Requests now count toward your ChatGPT plan.\n`);
-    if (rl) rl.write(null as any, { ctrl: true, name: "u" });
     return;
   }
   if (provider === "claude") throw new Error("Claude subscriptions cannot be used by third-party harnesses; use `nothing login anthropic` with an API key");
@@ -293,6 +320,7 @@ async function main() {
 
   const o = resolveOpts(v, loadSettings());
   if (!fs.existsSync(o.cwd)) die(`no such directory: ${o.cwd}`);
+  if (o.provider === "opencode-go") await loadGoPrices();
   if (v.print !== undefined) {
     let task = v.print;
     if (task === "-" || (!task && !process.stdin.isTTY)) task = fs.readFileSync(0, "utf8");

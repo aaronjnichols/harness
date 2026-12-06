@@ -6,7 +6,7 @@ import path from "node:path";
 import { renderPrompt } from "./prompt.ts";
 import { Meter } from "./meter.ts";
 import { formatResult, parseArgs, runBash } from "./bash.ts";
-import { APIError, Interrupted, type Adapter, type ToolCall } from "./providers/types.ts";
+import { Interrupted, isInputRejection, type Adapter, type ToolCall } from "./providers/types.ts";
 import type { Session } from "./config.ts";
 
 export interface AgentEvents {
@@ -33,7 +33,7 @@ export type StopReason = "done" | "interrupted" | "max_turns";
 export class Agent {
   readonly o: AgentOptions;
   readonly meter = new Meter();
-  readonly prompt: string;
+  prompt: string;
   transcript: any[] = [];
   private written = "";               // exact text of the transcript.json we last wrote
   private revertTo: any[] | null = null; // the transcript as it was before an adopted edit not yet accepted by the API
@@ -44,10 +44,34 @@ export class Agent {
   constructor(o: AgentOptions) {
     this.o = o;
     this.prompt = renderPrompt(o.session.transcriptPath, o.adapter.imagePart);
-    if (fs.existsSync(o.session.transcriptPath)) {
-      const t = JSON.parse(fs.readFileSync(o.session.transcriptPath, "utf8"));
-      if (!o.adapter.validate(t)) this.transcript = t;
-    }
+    if (fs.existsSync(o.session.transcriptPath)) this.resume();
+    this.writeMeta();
+  }
+
+  /** Continue a session: its transcript.json (which must suit this provider's format) and its meter. */
+  private resume(): void {
+    const file = this.o.session.transcriptPath;
+    let t: unknown;
+    try { t = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e: any) { throw new Error(`cannot resume: ${file} is not valid JSON (${e.message})`); }
+    const err = this.o.adapter.validate(t);
+    if (err) throw new Error(`cannot resume: ${file} does not fit the ${this.o.adapter.api} format (${err})`);
+    this.transcript = t as any[];
+    this.written = fs.readFileSync(file, "utf8");
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(this.o.session.dir, "meta.json"), "utf8"));
+      this.meter.turn = m.turns ?? 0; this.meter.context = m.context_tokens ?? 0;
+      this.meter.total = { input: m.input_tokens ?? 0, cached: m.cached_tokens ?? 0, cacheWrite: 0, output: m.output_tokens ?? 0 };
+      this.meter.cost = m.cost_usd ?? 0;
+      this.meter.startedOffset = (m.minutes ?? 0) * 60_000;
+      this.edits = m.transcript_edits ?? 0; this.reverts = m.transcript_reverts ?? 0;
+    } catch { /* no meta: the meter starts at zero */ }
+  }
+
+  /** Switch model, effort or wire format in place; the meter, the transcript and pending notices carry on. */
+  configure(next: { provider?: string; model?: string; effort?: string; adapter?: Adapter }): void {
+    if (next.adapter && next.adapter.api !== this.o.adapter.api) throw new Error("the transcript format would change; start a new session");
+    Object.assign(this.o, Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)));
+    this.prompt = renderPrompt(this.o.session.transcriptPath, this.o.adapter.imagePart);
     this.writeMeta();
   }
 
@@ -99,9 +123,19 @@ export class Agent {
     const { adapter, events: ev = {} } = this.o;
     if (this.written) {            // the file may have been edited between runs too
       const edit = this.readEdit();
-      if (edit.items) { this.transcript = edit.items; this.edits++; this.log("transcript_adopted", { between_runs: true }); }
+      if (edit.items) {
+        this.revertTo = this.transcript;
+        this.transcript = edit.items; this.edits++;
+        this.log("transcript_adopted", { between_runs: true });
+      } else if (edit.notice) this.pendingNotes.push(edit.notice);
     }
-    adapter.appendUser(this.transcript, userText);
+    // Notices from before (an interruption, an unusable edit) come ahead of the new message.
+    for (const t of [this.transcript, this.revertTo]) {
+      if (!t) continue;
+      for (const n of this.pendingNotes) adapter.appendNote(t, n);
+      adapter.appendUser(t, userText);
+    }
+    this.pendingNotes = [];
     this.log("user", { text: userText });
     let lastText = "";
     for (;;) {
@@ -124,8 +158,8 @@ export class Agent {
           this.pendingNotes.push("[harness] the user interrupted your previous turn before it finished.");
           return { reason: "interrupted", text: lastText };
         }
-        if (e instanceof APIError && e.status === 400 && this.revertTo) {
-          const reason = e.message.slice(0, 500);
+        if (isInputRejection(e) && this.revertTo) {
+          const reason = String((e as Error).message).slice(0, 500);
           this.transcript = this.revertTo;
           this.revertTo = null;
           this.reverts++;

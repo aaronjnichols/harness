@@ -75,7 +75,7 @@ export class AnthropicAdapter implements Adapter {
           case "error": {
             const t = d.error?.type ?? "";
             if (/overloaded|api_error|rate_limit/.test(t)) throw new Error(d.error?.message ?? t);   // retried
-            throw new APIError(400, ev.data, `stream error: ${d.error?.message ?? ev.data}`);
+            throw new APIError(0, ev.data, `stream error: ${d.error?.message ?? ev.data}`);
           }
         }
       }
