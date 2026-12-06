@@ -260,7 +260,7 @@
       "id": "task-016",
       "title": "Eval: gpt-6.1-sol (high) writes a due diligence report",
       "description": "eval/dd-report: task prompt, runner (nothing -p --model gpt-6.1-sol --effort high --json), per-turn transcript snapshots, analyze script (context curve, edits, tool stats). Verify: run artefacts + metrics.json match final footer.",
-      "status": "in-progress",
+      "status": "blocked",
       "priority": "medium",
       "depends_on": [
         "task-011",
@@ -270,15 +270,15 @@
       "source": "init",
       "created_session": "2026-12-06",
       "branch": null,
-      "commit": null,
+      "commit": "23c88d9",
       "review": null,
-      "notes": "Needs ChatGPT sign-in or OpenAI API key; none available in the cloud container at init."
+      "notes": "Needs ChatGPT sign-in or OpenAI API key; none available in the cloud container at init. Kit built and dry-run end to end against the mock (commit 23c88d9). Live run blocked: needs the user's ChatGPT sign-in (browser) or an OpenAI API key; neither is available in the cloud container, and the secure credential form is not offered here."
     },
     {
       "id": "task-017",
       "title": "Eval write-up",
       "description": "EVALUATION.md: quality vs rubric with fact-checks, cost, turns/time, context-management behaviour. Verify: numbers match metrics.json; critic review passes.",
-      "status": "pending",
+      "status": "blocked",
       "priority": "medium",
       "depends_on": [
         "task-016"
@@ -288,13 +288,13 @@
       "branch": null,
       "commit": null,
       "review": null,
-      "notes": ""
+      "notes": " Waits on task-016 live run. EVALUATION.md has design + pipeline check; Results section pending."
     },
     {
       "id": "task-018",
       "title": "README and provider setup docs",
       "description": "README: what nothing is, Freehand fidelity, install, REPL and -p, providers, session layout, security note. Verify: documented commands run.",
-      "status": "pending",
+      "status": "complete",
       "priority": "low",
       "depends_on": [
         "task-013",
@@ -303,7 +303,7 @@
       "source": "init",
       "created_session": "2026-12-06",
       "branch": null,
-      "commit": null,
+      "commit": "23c88d9",
       "review": null,
       "notes": ""
     },
@@ -311,7 +311,7 @@
       "id": "task-019",
       "title": "Polish: packaging, errors, resume",
       "description": "npm pack installs a working bin, friendly errors, --resume <session>. Verify: global install from tarball works.",
-      "status": "pending",
+      "status": "complete",
       "priority": "low",
       "depends_on": [
         "task-018"
@@ -319,7 +319,7 @@
       "source": "init",
       "created_session": "2026-12-06",
       "branch": null,
-      "commit": null,
+      "commit": "23c88d9",
       "review": null,
       "notes": ""
     },
